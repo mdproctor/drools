@@ -106,6 +106,7 @@ These are prerequisites — they fix performance issues in the PR base and resto
 ### 1.1 Restore unrolled switch in LogicGateOutputSignalProcessor
 
 **Comparison:** Section 3.6 (Performance Regressions, item 1); Section 2.1 (LogicGateOutputSignalProcessor verdict: MIXED)
+**Instructions:** P2 (minimum dispatch), P7 (common-case-first), P10 (no linked lists)
 
 **File:** `drools-base/.../signalprocessors/LogicGateOutputSignalProcessor.java`
 
@@ -143,6 +144,7 @@ clearParentBit(memory):
 ### 1.2 Cache ContextEntry in DynamicFilter for beta constraints
 
 **Comparison:** Section 3.6 (Performance Regressions, item 2); Section 2.4 (DynamicFilter verdict: GENUINE HARDENING)
+**Instructions:** P1 (zero allocation), P5 (lazy allocation)
 
 **File:** `drools-base/.../DynamicFilter.java`
 
@@ -166,6 +168,7 @@ test(factHandle, memory, vr):
 ### 1.3 Restore NOR and NAND gates
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 7); Section 2.1 (Gates.java)
+**Instructions:** P4 (bitmask arithmetic), P13 (capability completeness)
 
 **File:** `drools-base/.../signalprocessors/Gates.java`
 
@@ -180,6 +183,7 @@ public static boolean nand(long a, long b) { return (a & b) == 0L; }
 ### 1.4 Audit and eliminate unnecessary method redirections in PR
 
 **Comparison:** Performance Principles (item 6); Dimension 4 (Inlining depth)
+**Instructions:** P2 (minimum dispatch), P9 (inlining depth ≤ 9)
 
 **What:** Walk the hot path and identify any method whose sole purpose is to forward to another method with the same or trivially transformed parameters. Inline or remove.
 
@@ -206,6 +210,7 @@ ConditionalSignalCounter.consume → memory.getSequencer().fail()
 ### 2.1 Restore ConditionalSignalCounter — REDESIGNED for zero-allocation
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 6); Section 2.1 (ConditionalSignalCounter verdict: CAPABILITY REMOVED)
+**Instructions:** P1 (zero allocation), P3 (register-indexed primitives), P6 (final fields), P13 (capability completeness)
 
 **Files:**
 - `drools-base/.../signalprocessors/ConditionalSignalCounter.java` (restore)
@@ -257,6 +262,7 @@ private boolean[] counterMatched;    // null when no counters — lazy
 ### 2.2 Restore delay timer strategies
 
 **Comparison:** Section 3.2 (Capabilities Removed, items 8-9); Section 2.1 (LogicGate.java — DelayFromActivatedTimer/DelayFromMatchTimer removed)
+**Instructions:** P1 (zero allocation on hot path — timers are cold path), P5 (lazy allocation), P13 (capability completeness)
 
 **File:** `drools-base/.../signalprocessors/LogicGate.java`
 
@@ -329,6 +335,7 @@ static class LogicGateTimerAction implements ValueResolver.TimerAction {
 ### 2.3 Pack gate and counter matched state into bitmasks
 
 **Comparison:** New improvement — extends Section 3.4 item 1 (SignalStatus → boolean[]) further to bitmask
+**Instructions:** P3 (register-indexed primitives), P4 (bitmask arithmetic)
 
 **File:** `drools-base/.../Sequence.java` — SequenceMemory inner class
 
@@ -368,6 +375,7 @@ private long counterMatchedMask;    // 1 bit per counter (when counters present)
 ### 3.1 Restore sub-sequence stack in SequencerMemory
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 1); Section 2.2 (Sequencer/SequencerMemory — stack removed)
+**Instructions:** P5 (lazy allocation), P12 (root vs sub-sequence), P13 (capability completeness), P14 (preserve per-filter-slot data model)
 
 **Files:**
 - `drools-base/.../SequencerMemory.java` (interface)
@@ -408,6 +416,7 @@ private final ArrayList<SequenceMemory> sequenceStack = new ArrayList<>(4);  // 
 ### 3.2 Restore SequenceStep
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 1); Section 2.3 (SequenceStep — REMOVED)
+**Instructions:** P1 (zero allocation — reuse memory on re-activation), P5 (lazy allocation), P12 (root vs sub-sequence), P13 (capability completeness)
 
 **File:** `drools-base/.../steps/SequenceStep.java`
 
@@ -442,6 +451,7 @@ public class SequenceStep extends AbstractStep implements Step {
 ### 3.3 Restore LoopController
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 2); Section 2.2 (Sequence.java — LoopController removed)
+**Instructions:** P11 (structural/modifier separation), P12 (root vs sub-sequence — stackDepth check), P13 (capability completeness)
 
 **File:** `drools-base/.../Sequence.java`
 
@@ -507,6 +517,7 @@ public static class LoopController implements SequenceController {
 ### 3.4 Restore CompositeController
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 5); Section 2.2 (Sequence.java — CompositeController removed)
+**Instructions:** P2 (minimum dispatch), P9 (inlining depth), P11 (structural/modifier separation), P13 (capability completeness)
 
 **File:** `drools-base/.../Sequence.java`
 
@@ -560,6 +571,7 @@ Controllers fall into two categories with different lifecycle roles:
 ### 3.5 Restore onStart/onEnd callbacks on Sequence
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 10); Section 2.2 (Sequence.java — onStart/onEnd removed)
+**Instructions:** P1 (lifecycle exception — not per-event), P6 (final fields), P13 (capability completeness)
 
 **File:** `drools-base/.../Sequence.java`
 
@@ -581,6 +593,7 @@ if (sequence.onEnd != null) sequence.onEnd.accept(memory);
 ### 3.6 Restore ActionStep
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 3); Section 2.3 (ActionStep — REMOVED)
+**Instructions:** P1 (lifecycle exception — Consumer set at construction), P6 (final fields), P13 (capability completeness)
 
 **File:** `drools-base/.../steps/ActionStep.java`
 
@@ -602,6 +615,7 @@ public class ActionStep extends AbstractStep implements Step {
 ### 3.7 Restore AggregatorStep
 
 **Comparison:** Section 3.2 (Capabilities Removed, item 4); Section 2.3 (AggregatorStep — REMOVED)
+**Instructions:** P12 (root vs sub-sequence), P13 (capability completeness)
 
 **File:** `drools-base/.../steps/AggregatorStep.java`
 
@@ -619,6 +633,7 @@ public class AggregatorStep extends SequenceStep implements Step {
 ### 3.8 Restore Step interface and StepFactory
 
 **Comparison:** Section 3.2 (Capabilities Removed, items 3-4); Section 2.3 (Step interface — 3 of 4 step types removed)
+**Instructions:** P6 (final fields), P15 (hardware-style — switch factory, no reflection)
 
 **File:** `drools-base/.../steps/Step.java`
 
@@ -627,6 +642,7 @@ Restore `onFail()` method. Restore `StepFactory` with 4 step types via `StepFact
 ### 3.9 Restore failure handling chain
 
 **Comparison:** Section 2.3 (AbstractStep — failure handling chain removed)
+**Instructions:** P15 (hardware-style — singleton handler, no allocation)
 
 **File:** `drools-base/.../steps/AbstractStep.java`
 
@@ -641,6 +657,7 @@ These items ensure restored capabilities work with PR's new additions without te
 ### 4.1 VetoSignalProcessor + sub-sequences
 
 **Comparison:** Section 3.4 item 9 (VetoSignalProcessor — KEEP) + Section 3.2 item 1 (sub-sequences — restore)
+**Instructions:** P13 (capability completeness), P14 (preserve superior PR designs)
 
 **Current PR:** VetoSignalProcessor calls `memory.getSequence().restart()` — restarts the current sequence.
 
@@ -649,6 +666,7 @@ These items ensure restored capabilities work with PR's new additions without te
 ### 4.2 Gate reversion + counters
 
 **Comparison:** Section 3.4 item 8 (gate reversion — KEEP) + Section 3.2 item 6 (counters — restore)
+**Instructions:** P13 (capability completeness), P14 (preserve superior PR designs)
 
 **Question:** If a revertable gate (XOR) has a counter, should the counter decrement on reversion?
 
@@ -659,6 +677,7 @@ These items ensure restored capabilities work with PR's new additions without te
 ### 4.3 Epoch guard + sub-sequence push
 
 **Comparison:** Section 3.4 item 4 (epoch guard — KEEP) + Section 3.2 item 1 (sub-sequences — restore)
+**Instructions:** P13 (capability completeness), P14 (preserve superior PR designs)
 
 **Question:** When a gate match triggers a step transition that pushes a sub-sequence (SequenceStep), and the sub-sequence's first step registers new SignalAdapters on the same DynamicFilter — does the epoch guard correctly prevent the triggering event from re-firing into the new adapters?
 
@@ -667,6 +686,7 @@ These items ensure restored capabilities work with PR's new additions without te
 ### 4.4 Sequencer.populateSequences() — restore recursive walk
 
 **Comparison:** Section 2.2 (Sequencer.java — populateSequences flattened to root only)
+**Instructions:** P13 (capability completeness)
 
 **File:** `drools-base/.../Sequencer.java`
 
@@ -688,12 +708,14 @@ private void populateSequences(Sequence sequence) {
 ### 4.5 Per-filter data model across sub-sequence boundaries
 
 **Comparison:** Section 3.4 item 5 (per-filter-slot data — KEEP) + Section 3.2 item 1 (sub-sequences — restore)
+**Instructions:** P14 (preserve superior PR designs)
 
 **Design principle:** Each `SequenceMemory` has its own `CircularArrayList<Object> data` for per-filter-slot storage. When a consequence needs to access data from a parent sequence's step, it traverses the stack. This keeps data isolated per sequence level (no shared buffer corruption) while allowing cross-level access when explicitly needed.
 
 ### 4.6 DSL layer extensions for restored capabilities
 
 **Comparison:** Section 3.3 item 10 (DSL/model layer — KEEP + extend); Section 2.5 (DSL is genuine new contribution)
+**Instructions:** P13 (capability completeness), P14 (preserve superior PR designs — backward compatible)
 
 **Backward compatibility:** The PR's DSL API (`PatternDSL.sequence()`) is already in use. All restored capabilities (sub-sequences, loops, counters, actions) must be ADDITIONS to the DSL, not changes to existing method signatures. Existing `sequence(name, step1, step2)` calls must continue to compile and behave identically without modification. New methods: `sequence(...).loop(predicate)`, `sequence(...).within(duration)` (already exists), `step(pattern).count(atLeast(3))`, `action(consumer)`, `subsequence(...)`.
 
@@ -712,6 +734,7 @@ Extend `KiePackagesBuilder` to translate these model objects into runtime Sequen
 ### 4.7 Move clearParentBit to SignalProcessor base class
 
 **Comparison:** Section 3.4 item 8 (gate reversion — KEEP); eliminates instanceof from reversion path
+**Instructions:** P2 (minimum dispatch — polymorphic over instanceof)
 
 **File:** `drools-base/.../signalprocessors/SignalProcessor.java`, `LogicGateOutputSignalProcessor.java`, `LogicGate.java`
 
@@ -728,6 +751,7 @@ Extend `KiePackagesBuilder` to translate these model objects into runtime Sequen
 ### 5.1 Hot path object creation audit
 
 **Comparison:** Section 3.1 (Metal-to-Meta Fidelity — all patterns); Hard Rule 1
+**Instructions:** G2 (allocation audit), G4 (17-dimension verification)
 
 Walk every method on the signal dispatch path and verify zero allocations:
 
@@ -820,6 +844,7 @@ These are improvements over BOTH implementations. New optimisations that push th
 ### 6.1 Replace DynamicFilter's linked-list adapter iteration with bitmask dispatch
 
 **Comparison:** New improvement — Section 3.1 notes linked-list adapter chain is "Preserved" but should be improved
+**Instructions:** P4 (bitmask arithmetic), P10 (no linked lists)
 
 **Current (both implementations):** DynamicFilter iterates active SignalAdapters via a linked list (`AbstractLinkedListNode<SignalAdapter>`). Each `getNext()` chases a pointer to a potentially distant memory location. Linked list traversal is the **worst possible pattern for CPU cache** — every node can be in a different cache line, causing a cache miss per adapter.
 
@@ -1444,6 +1469,7 @@ Performance-neutral improvements to readability, maintainability, and the develo
 ### 7.1 LogicGate builder — replace error-prone constructor
 
 **Comparison:** New improvement — not a comparison finding
+**Instructions:** P6 (final fields — builder produces immutable object), P15 (hardware-style — builder is construction-time only)
 
 **Current constructor:**
 ```java

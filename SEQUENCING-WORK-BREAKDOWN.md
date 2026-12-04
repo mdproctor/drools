@@ -30,6 +30,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 1.1a — Restore unrolled switch in LogicGateOutputSignalProcessor (consume path)
 
 **Plan:** Phase 1.1 — Restore unrolled switch in LogicGateOutputSignalProcessor
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** nothing
 **Files:** `SRC_SP/LogicGateOutputSignalProcessor.java`
 **Do:**
@@ -47,6 +48,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 1.1b — Extend clearParentBit for multi-target (consume reversion path)
 
 **Plan:** Phase 1.1 — Restore unrolled switch in LogicGateOutputSignalProcessor
+**Gates:** G1, G2, G6, G7
 **Depends on:** 1.1a
 **Files:** `SRC_SP/LogicGateOutputSignalProcessor.java`
 **Do:**
@@ -60,6 +62,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 1.2 — Cache ContextEntry and hasDeclarations in DynamicFilter
 
 **Plan:** Phase 1.2 — Cache ContextEntry in DynamicFilter for beta constraints
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** nothing (parallel with 1.1a)
 **Files:** `SRC/DynamicFilter.java`
 **Do:**
@@ -77,6 +80,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 1.3 — Restore NOR and NAND gates
 
 **Plan:** Phase 1.3 — Restore NOR and NAND gates
+**Gates:** G1, G5, G6, G7
 **Depends on:** nothing (parallel with 1.1a, 1.2)
 **Files:** `SRC_SP/Gates.java`, `TEST/GatesTest.java`
 **Do:**
@@ -91,6 +95,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 1.4a — Cache sequencer reference in SequenceMemory
 
 **Plan:** Phase 1.4 — Audit and eliminate unnecessary method redirections in PR
+**Gates:** G1, G3, G6, G7
 **Depends on:** nothing (parallel with 1.1a, 1.2, 1.3)
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory inner class)
 **Do:**
@@ -111,6 +116,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.11a — Final fields audit: LogicGate
 
 **Plan:** Phase 6.11 — final fields everywhere
+**Gates:** G1, G4, G6, G7
 **Depends on:** 1.1a
 **Files:** `SRC_SP/LogicGate.java`
 **Do:**
@@ -125,6 +131,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.11b — Final fields audit: SignalAdapter, DynamicFilter, SignalProcessor subclasses
 
 **Plan:** Phase 6.11 — final fields everywhere
+**Gates:** G1, G4, G6, G7
 **Depends on:** 1.2
 **Files:** `SRC/SignalAdapter.java`, `SRC/DynamicFilter.java`, `SRC_SP/TerminatingSignalProcessor.java`, `SRC_SP/VetoSignalProcessor.java`, `SRC_SP/LogicGateOutputSignalProcessor.java`
 **Do:**
@@ -138,6 +145,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.2 — Hot-field ordering on LogicGate
 
 **Plan:** Phase 6.2 — Hot-field ordering on LogicGate
+**Gates:** G1, G4, G6, G7
 **Depends on:** 6.11a
 **Files:** `SRC_SP/LogicGate.java`
 **Do:**
@@ -152,6 +160,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.5 — Pre-compute signalBitMask
 
 **Plan:** Phase 6.5 — Pre-compute signalBitMask to avoid shift on every signal
+**Gates:** G1, G2, G3, G4, G6, G7
 **Depends on:** 6.11b
 **Files:** `SRC/SignalAdapter.java`, `SRC_SP/SignalProcessor.java`, `SRC_SP/LogicGate.java`, `SRC_SP/LogicGateOutputSignalProcessor.java`
 **Do:**
@@ -168,6 +177,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.6 — Package-private register arrays in SequenceMemory
 
 **Plan:** Phase 6.6 — Eliminate per-signal SequenceMemory.getLogicGateMemory() calls
+**Gates:** G1, G4, G6, G7
 **Depends on:** nothing (parallel with 6.5)
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory), `SRC_SP/LogicGate.java`
 **Do:**
@@ -183,6 +193,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.8 — Common-case-first branching in LogicGate
 
 **Plan:** Phase 6.8 — JIT-friendly branching
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** 6.5, 6.6
 **Files:** `SRC_SP/LogicGate.java`
 **Do:**
@@ -197,6 +208,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.1a — Bitmask adapter dispatch: data structure change in DynamicFilter
 
 **Plan:** Phase 6.1 — Replace DynamicFilter's linked-list adapter iteration with bitmask dispatch
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** 6.11b
 **Files:** `SRC/DynamicFilter.java`, `SRC/SignalAdapter.java`
 **Do:**
@@ -214,6 +226,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.1b — Bitmask adapter dispatch: update SequenceNode and SequencerMemoryImpl
 
 **Plan:** Phase 6.1 — Replace DynamicFilter's linked-list adapter iteration with bitmask dispatch
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** 6.1a
 **Files:** `SRC_CORE/SequenceNode.java`, `SRC_CORE/sequencing/SequencerMemoryImpl.java`
 **Do:**
@@ -229,6 +242,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 6.12 — Autoboxing audit
 
 **Plan:** Phase 6.12 — Avoid accidental autoboxing on the hot path
+**Gates:** G1, G2, G4, G6
 **Depends on:** 6.5
 **Files:** all files under `SRC_SEQ/`, `SRC_SP/`, `SRC/DynamicFilter.java`, `SRC/SignalAdapter.java`
 **Do:**
@@ -247,6 +261,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.1a — Add counter memory arrays to SequenceMemory
 
 **Plan:** Phase 2.1 — Restore ConditionalSignalCounter
+**Gates:** G1, G5, G6, G7
 **Depends on:** Phase 1 complete, 6.6
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory inner class)
 **Do:**
@@ -262,6 +277,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.1b — Implement ConditionalSignalCounter
 
 **Plan:** Phase 2.1 — Restore ConditionalSignalCounter — REDESIGNED for zero-allocation
+**Gates:** G1, G2, G3, G5, G6, G7
 **Depends on:** 2.1a
 **Files:** `SRC_SP/ConditionalSignalCounter.java` (new file)
 **Do:**
@@ -279,6 +295,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.1c — Wire ConditionalSignalCounter into gate activation and add test
 
 **Plan:** Phase 2.1 — Restore ConditionalSignalCounter
+**Gates:** G1, G2, G5, G6, G7
 **Depends on:** 2.1b
 **Files:** `SRC_SEQ/Sequence.java`, `SRC_CORE/sequencing/SequencerMemoryImpl.java`, `TEST/PhreakSequencerCounterTest.java` (new)
 **Do:**
@@ -295,6 +312,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.1d — Counter reset on step deactivation
 
 **Plan:** Phase 2.1 — Counter reset on step deactivation (see Plan addendum)
+**Gates:** G1, G5, G6, G7
 **Depends on:** 2.1c
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory)
 **Do:**
@@ -309,6 +327,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.3a — Pack boolean[] gateMatched into long matchedMask
 
 **Plan:** Phase 2.3 — Pack gate and counter matched state into bitmasks
+**Gates:** G1, G2, G4, G5, G6, G7
 **Depends on:** 2.1a, 6.6
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory), `SRC_SP/LogicGate.java`
 **Do:**
@@ -326,6 +345,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.3b — Pack counter matched state into long counterMatchedMask
 
 **Plan:** Phase 2.3 — Pack gate and counter matched state into bitmasks
+**Gates:** G1, G4, G6, G7
 **Depends on:** 2.3a, 2.1b
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory), `SRC_SP/ConditionalSignalCounter.java`
 **Do:**
@@ -340,6 +360,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.2a — Restore DelayFromActivatedTimer
 
 **Plan:** Phase 2.2 — Restore delay timer strategies
+**Gates:** G1, G5, G6, G7
 **Depends on:** Phase 1 complete
 **Files:** `SRC_SP/LogicGate.java` (inner class)
 **Do:**
@@ -355,6 +376,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.2b — Restore DelayFromMatchTimer
 
 **Plan:** Phase 2.2 — Restore delay timer strategies
+**Gates:** G1, G5, G6, G7
 **Depends on:** 2.2a (shares timer action infrastructure)
 **Files:** `SRC_SP/LogicGate.java` (inner class)
 **Do:**
@@ -367,6 +389,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 2.2c — Add delay timer tests
 
 **Plan:** Phase 2.2 — Restore delay timer strategies
+**Gates:** G1, G6
 **Depends on:** 2.2a, 2.2b
 **Files:** `TEST/PhreakSequencerDelayTimerTest.java` (new)
 **Do:**
@@ -382,6 +405,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.8 — Restore Step interface with onFail and StepFactory
 
 **Plan:** Phase 3.8 — Restore Step interface and StepFactory + Phase 3.9 — Restore failure handling chain
+**Gates:** G1, G5, G6, G7
 **Depends on:** Phase 2 complete
 **Files:** `SRC_STEPS/Step.java`, `SRC_STEPS/AbstractStep.java`
 **Do:**
@@ -398,6 +422,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.5 — Restore onStart/onEnd callbacks
 
 **Plan:** Phase 3.5 — Restore onStart/onEnd callbacks on Sequence
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.8
 **Files:** `SRC_SEQ/Sequence.java`
 **Do:**
@@ -412,6 +437,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.3a — Add count field to SequenceMemory
 
 **Plan:** Phase 3.3 — Restore LoopController
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.5
 **Files:** `SRC_SEQ/Sequence.java` (SequenceMemory)
 **Do:**
@@ -426,6 +452,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.3b — Implement LoopController
 
 **Plan:** Phase 3.3 — Restore LoopController
+**Gates:** G1, G2, G5, G6, G7
 **Depends on:** 3.3a, 3.5
 **Files:** `SRC_SEQ/Sequence.java` (new inner class)
 **Do:**
@@ -440,6 +467,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.3c — Add LoopController test
 
 **Plan:** Phase 3.3 — Restore LoopController
+**Gates:** G1, G6
 **Depends on:** 3.3b
 **Files:** `TEST/PhreakSequencerSequenceLoopTest.java` (new)
 **Do:**
@@ -452,6 +480,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.4 — Implement CompositeController (structural/modifier separation)
 
 **Plan:** Phase 3.4 — Restore CompositeController
+**Gates:** G1, G2, G3, G5, G6, G7
 **Depends on:** 3.3b
 **Files:** `SRC_SEQ/Sequence.java` (new inner class)
 **Do:**
@@ -470,6 +499,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.1a — Restore sub-sequence stack in SequencerMemory interface
 
 **Plan:** Phase 3.1 — Restore sub-sequence stack in SequencerMemory
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.3b
 **Files:** `SRC_SEQ/SequencerMemory.java`
 **Do:**
@@ -482,6 +512,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.1b — Implement sub-sequence stack in SequencerMemoryImpl
 
 **Plan:** Phase 3.1 — Restore sub-sequence stack in SequencerMemory
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.1a
 **Files:** `SRC_CORE/sequencing/SequencerMemoryImpl.java`
 **Do:**
@@ -496,6 +527,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.2 — Implement SequenceStep
 
 **Plan:** Phase 3.2 — Restore SequenceStep
+**Gates:** G1, G2, G5, G6, G7
 **Depends on:** 3.1b, 3.8
 **Files:** `SRC_STEPS/SequenceStep.java` (new file)
 **Do:**
@@ -510,6 +542,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.2b — SequenceStep test
 
 **Plan:** Phase 3.2 — Restore SequenceStep + Phase 4.4 — Sequencer.populateSequences()
+**Gates:** G1, G5, G6
 **Depends on:** 3.2
 **Files:** `TEST/PhreakSequencerSubsequenceTest.java` (new), `SRC_SEQ/Sequencer.java`
 **Do:**
@@ -523,6 +556,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.6 — Implement ActionStep
 
 **Plan:** Phase 3.6 — Restore ActionStep
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.8
 **Files:** `SRC_STEPS/ActionStep.java` (new), `TEST/PhreakSequencerActionTest.java` (new)
 **Do:**
@@ -536,6 +570,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.7 — Implement AggregatorStep
 
 **Plan:** Phase 3.7 — Restore AggregatorStep
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.2, 3.5
 **Files:** `SRC_STEPS/AggregatorStep.java` (new), `TEST/PhreakSequencerAggregatorTest.java` (new)
 **Do:**
@@ -548,6 +583,7 @@ Before implementing any chunk, read its referenced Plan section IN FULL. The chu
 ### 3.9 — Update StepFactory for all 4 step types
 
 **Plan:** Phase 3.8 — Restore Step interface and StepFactory
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.6, 3.7, 3.2
 **Files:** `SRC_STEPS/Step.java` (StepFactory)
 **Do:**
@@ -567,6 +603,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.1 — Verify VetoSignalProcessor + sub-sequences
 
 **Plan:** Phase 4.1 — VetoSignalProcessor + sub-sequences
+**Gates:** G1, G6
 **Depends on:** 3.2b
 **Files:** `TEST/PhreakSequencerSubsequenceTest.java` (add test method)
 **Do:**
@@ -578,6 +615,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.2 — Verify gate reversion + counters
 
 **Plan:** Phase 4.2 — Gate reversion + counters
+**Gates:** G1, G6
 **Depends on:** 2.1c
 **Files:** `TEST/PhreakSequencerCounterTest.java` (add test method)
 **Do:**
@@ -589,6 +627,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.3 — Verify epoch guard + sub-sequence push
 
 **Plan:** Phase 4.3 — Epoch guard + sub-sequence push
+**Gates:** G1, G6
 **Depends on:** 3.2b
 **Files:** `TEST/PhreakSequencerSubsequenceTest.java` (add test method)
 **Do:**
@@ -600,6 +639,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.5 — Verify per-filter data isolation across sub-sequences
 
 **Plan:** Phase 4.5 — Per-filter data model across sub-sequence boundaries
+**Gates:** G1, G6
 **Depends on:** 3.2b
 **Files:** `TEST/PhreakSequencerSubsequenceTest.java` (add test method)
 **Do:**
@@ -611,6 +651,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.7 — Move clearParentBit to SignalProcessor base class
 
 **Plan:** Phase 4.7 — Move clearParentBit to SignalProcessor base class
+**Gates:** G1, G2, G3, G6, G7
 **Depends on:** 1.1b
 **Files:** `SRC_SP/SignalProcessor.java`, `SRC_SP/LogicGateOutputSignalProcessor.java`, `SRC_SP/LogicGate.java`
 **Do:**
@@ -630,6 +671,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.13a — DynamicFilter linked list → bitmask (Tier 1)
 
 **Plan:** Phase 6.13 — Constraint evaluation: eliminate linear scan (Tier 1)
+**Gates:** G1, G2, G4, G6, G7
 **Depends on:** 6.1b
 **Files:** `SRC_CORE/SequenceNode.java`
 **Do:**
@@ -645,6 +687,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.7 — Cache activeFilters reference in AlphaAdapter
 
 **Plan:** Phase 6.7 — Avoid activeFilters array re-read in SequenceNode.AlphaAdapter
+**Gates:** G1, G4, G6, G7
 **Depends on:** 6.13a
 **Files:** `SRC_CORE/SequenceNode.java` (AlphaAdapter inner class)
 **Do:**
@@ -659,6 +702,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.13b — Hash-indexed constraint pre-screening (Tier 2, optional)
 
 **Plan:** Phase 6.13 — Constraint evaluation: Tier 2 (hash-indexed pre-screening)
+**Gates:** G1, G4, G6, G7, G10
 **Depends on:** 6.13a
 **Files:** `SRC_CORE/SequenceNode.java` or new `ConstraintIndex.java`
 **Do:**
@@ -677,6 +721,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.15a — DynamicFilter beta path split
 
 **Plan:** Phase 6.15 — Instruction cache (specific application)
+**Gates:** G1, G4, G6, G7
 **Depends on:** 1.2
 **Files:** `SRC/DynamicFilter.java`
 **Do:**
@@ -691,6 +736,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.14a — GC zero-allocation validation test
 
 **Plan:** Phase 6.14 — GC pressure — validate zero-allocation invariant
+**Gates:** G1, G4, G10
 **Depends on:** All Phases 1-3 complete
 **Files:** `TEST/ZeroAllocationTest.java` (new)
 **Do:**
@@ -702,6 +748,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.10 — Inlining depth verification
 
 **Plan:** Phase 6.10 — Inlining depth budget
+**Gates:** G1, G4, G6
 **Depends on:** 3.4
 **Files:** documentation (comment in `Sequence.java`)
 **Do:**
@@ -715,6 +762,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 6.9 — Document monomorphic call sites
 
 **Plan:** Phase 6.9 — Monomorphic call site preservation
+**Gates:** G1, G4, G6
 **Depends on:** all signal processor types exist
 **Files:** `SRC_SP/SignalProcessor.java` (comment)
 **Do:**
@@ -730,6 +778,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.1 — LogicGate builder
 
 **Plan:** Phase 7.1 — LogicGate builder
+**Gates:** G1, G4, G6, G7
 **Depends on:** 6.11a
 **Files:** `SRC_SP/LogicGate.java` (add inner Builder class)
 **Do:**
@@ -743,6 +792,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.2 — LogicCircuit builder
 
 **Plan:** Phase 7.2 — LogicCircuit builder
+**Gates:** G1, G4, G6, G7
 **Depends on:** 7.1
 **Files:** `SRC_SP/LogicCircuit.java`
 **Do:**
@@ -756,6 +806,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.3 — Sequence builder
 
 **Plan:** Phase 7.3 — Sequence builder
+**Gates:** G1, G4, G6, G7
 **Depends on:** 7.2, 3.9
 **Files:** `SRC_SEQ/Sequence.java`
 **Do:**
@@ -769,6 +820,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.4 — State machine lifecycle diagram
 
 **Plan:** Phase 7.4 — State machine lifecycle
+**Gates:** G1, G6
 **Depends on:** nothing
 **Files:** `SRC_SEQ/Sequence.java`
 **Do:**
@@ -780,6 +832,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.5 — Naming consistency pass
 
 **Plan:** Phase 7.5 — Consistent naming
+**Gates:** G1, G6, G7
 **Depends on:** nothing
 **Files:** `SRC_SP/TerminatingSignalProcessor.java`, `SRC_SEQ/Sequence.java`
 **Do:**
@@ -792,6 +845,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.6-7.7 — Step and filter labels
 
 **Plan:** Phase 7.6 + Phase 7.7
+**Gates:** G1, G2, G6, G7
 **Depends on:** 7.3
 **Files:** `SRC_SEQ/Sequence.java`, `SRC/DynamicFilterProto.java`
 **Do:**
@@ -805,6 +859,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.8 — Builder error messages
 
 **Plan:** Phase 7.8 — Error messages in builders
+**Gates:** G1, G6
 **Depends on:** 7.1, 7.2, 7.3
 **Files:** all builder classes
 **Do:**
@@ -816,6 +871,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.10a — Topology validation: cycle detection
 
 **Plan:** Phase 7.10 — Topology validation at build time
+**Gates:** G1, G6
 **Depends on:** 7.1, 7.2
 **Files:** builder classes
 **Do:**
@@ -829,6 +885,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.10b — Topology validation: bounds and reachability
 
 **Plan:** Phase 7.10 — Topology validation at build time
+**Gates:** G1, G6
 **Depends on:** 7.10a
 **Files:** builder classes
 **Do:**
@@ -842,6 +899,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.11 — Thread-safety documentation
 
 **Plan:** Phase 7.11 — Thread-safety documentation
+**Gates:** G1, G6
 **Depends on:** nothing (parallel with any Phase 7 work)
 **Files:** `SRC_SEQ/Sequence.java`, `SRC_CORE/sequencing/SequencerMemoryImpl.java`, `SRC/DynamicFilter.java`, `SRC_CORE/SequenceNode.java`
 **Do:**
@@ -854,6 +912,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 7.9 — Immutability verification
 
 **Plan:** Phase 7.9 — Immutable gate topology
+**Gates:** G1, G4, G6, G11
 **Depends on:** 6.11a, 6.11b, 7.1-7.3
 **Files:** all classes under `SRC_SEQ/`, `SRC_SP/`, `SRC_STEPS/`
 **Do:**
@@ -870,6 +929,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 5.5 — JMH throughput and latency benchmarks
 
 **Plan:** Phase 5.5 — Throughput and latency benchmarks
+**Gates:** G1, G10
 **Depends on:** ALL previous phases complete
 **Files:** `TEST/SequencingBenchmark.java` (new)
 **Do:**
@@ -884,6 +944,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 5.1 — Hot path allocation audit
 
 **Plan:** Phase 5.1 — Hot path object creation audit
+**Gates:** G2, G4, G10
 **Depends on:** ALL previous phases
 **Do:**
 1. Walk signal dispatch path, verify zero allocation
@@ -896,6 +957,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 5.2 — Virtual dispatch count verification
 
 **Plan:** Phase 5.2 — Virtual dispatch count on hot path
+**Gates:** G3, G4
 **Depends on:** ALL previous phases
 **Do:**
 1. Count actual virtual dispatch calls on hot path
@@ -911,6 +973,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.6a — DSL support for sub-sequences
 
 **Plan:** Phase 4.6 — DSL layer extensions for restored capabilities
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.2b
 **Files:** `drools-model/.../PatternDSL.java`, `drools-model-compiler/...`
 **Do:**
@@ -926,6 +989,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.6b — DSL support for loops
 
 **Plan:** Phase 4.6 — DSL layer extensions for restored capabilities
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.3c
 **Files:** PatternDSL, KiePackagesBuilder
 **Do:**
@@ -938,6 +1002,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.6c — DSL support for counters
 
 **Plan:** Phase 4.6 — DSL layer extensions for restored capabilities
+**Gates:** G1, G5, G6, G7
 **Depends on:** 2.1c
 **Files:** PatternDSL, KiePackagesBuilder
 **Do:**
@@ -950,6 +1015,7 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 ### 4.6d — DSL support for action steps
 
 **Plan:** Phase 4.6 — DSL layer extensions for restored capabilities
+**Gates:** G1, G5, G6, G7
 **Depends on:** 3.6
 **Files:** PatternDSL, KiePackagesBuilder
 **Do:**
