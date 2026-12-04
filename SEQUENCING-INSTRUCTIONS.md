@@ -103,7 +103,13 @@ Arrays, bitmasks, direct indexing, singleton processors, register files. Not int
 
 # Part 2: Review Gates
 
-Complete EVERY gate before committing a chunk. Complete ALL gates (including G8-G11) before completing a phase.
+**Mandatory. Sequential. No exceptions.**
+
+For each chunk: execute gates G1 through G7 in order. Each gate requires a concrete action — not "consider whether" but "do this and report the result." If a gate fails, fix the code and re-run ALL gates from G1, not just the failed one (earlier fixes may have introduced new issues).
+
+For each phase: after all chunks are committed, execute G8 through G11 as a final phase-level verification.
+
+**You must report gate results explicitly.** For each gate, state: PASS (with evidence) or FAIL (with the specific violation found). "I believe this passes" is not a result. "Grep found zero instances of `new ` in `LogicGate.consume()`" is a result.
 
 ## Per-Chunk Gates
 
@@ -113,7 +119,14 @@ All existing tests pass. No test deleted or `@Ignored`. Compile succeeds. Refere
 
 ### G2 — Hot-path allocation audit
 
-For every method on the hot path (see P1): grep for `new `, `->`, `::`, autoboxing, varargs, Iterator. Result: zero. Reference: Plan Phase 5.1 for the full hot path, Plan Phase 6.14 for the zero-allocation validation test.
+**How to execute:** For every method you wrote or modified that is on the hot path:
+1. Read the method line by line. For each line, ask: "Does this cause a heap allocation?"
+2. Grep the method for `new ` (with trailing space). Every hit must be in an exception constructor or justified.
+3. Grep for `->` and `::` (lambda/method-reference syntax). Method references stored in `final` fields at construction time are OK. Any other occurrence is a violation.
+4. Check every method call: does the target method accept a generic type parameter where you're passing a primitive? (`Map.get(intKey)` boxes the int. `LongPredicate.test(longValue)` does not.)
+5. Check for enhanced `for` on a Collection type (creates Iterator). Enhanced `for` on an array is OK.
+
+**Result:** Zero allocations. Not "minimal" — zero. Reference: Plan Phase 5.1 for the full hot path, Plan Phase 6.14 for the zero-allocation validation test.
 
 ### G3 — Virtual dispatch audit
 
@@ -125,11 +138,31 @@ For each of the 17 review dimensions, ask the dimension's question about your ch
 
 ### G5 — Capability equivalence check
 
-Read the ORIGINAL implementation (`origin/sequentiallogic`). Read your implementation. Same capability, same or better performance. If different: document why it's better. If something was removed: STOP — not acceptable unless the Plan explicitly says so. Reference: Comparison Section 3.2 (what was removed), Section 4 (traceability).
+**How to execute:** For every capability your change touches:
+1. Open the ORIGINAL implementation (branch `origin/sequentiallogic` in the original repo at `/Users/mdproctor/dev/droolsoct2025`). Read the original code for this capability.
+2. Open your implementation. Read it.
+3. Compare: does your implementation handle the same inputs, produce the same outputs, and cover the same edge cases?
+4. If your implementation differs: write one sentence explaining why it's better (performance, correctness, simplicity). If you can't write that sentence, your implementation is wrong.
+5. If your implementation removes something the original had (a method, a code path, a field): STOP. This is not acceptable unless the Plan explicitly says so (e.g., replacing `SignalStatus[]` with `matchedMask`). Check Plan Phase for the item — if it says "remove," proceed. If it doesn't, you've introduced a regression.
+
+Reference: Comparison Section 3.2 (what was removed), Section 4 (traceability).
 
 ### G6 — Design intent check
 
-Read the Plan section referenced by this chunk. Does your implementation match the Plan's design — not just the intent, but the specific data structures, method signatures, and code sketches? Reference: Breakdown "Plan:" field on each chunk.
+**How to execute:**
+1. Open the Plan section referenced by this chunk's `**Plan:**` field.
+2. Read the Plan section's code sketch (if any). Compare your implementation against it line by line.
+3. Check: same data structures? Same field types? Same method signatures? Same control flow?
+4. If your implementation deviates from the Plan's code sketch: is the deviation an improvement that satisfies the same principles (check the `**Instructions:**` codes on the plan phase)? If yes, document the deviation. If no, align with the Plan.
+5. Check for AI-typical patterns you may have introduced without realising:
+   - Multi-line Javadoc with `@param`/`@return` on obvious methods → remove
+   - Comments explaining WHAT the code does → remove (only WHY is acceptable)
+   - `Optional<T>` where null works → revert
+   - Builder pattern where a simple constructor works → revert
+   - Extra interface where there's only one implementation → remove
+   - Enum where a boolean or int works → revert
+
+Reference: Breakdown `**Plan:**` field, Comparison "Hard Rules" items 3-5.
 
 ### G7 — Regression check
 
