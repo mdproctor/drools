@@ -480,20 +480,25 @@ Each chunk is the smallest independently verifiable, independently committable u
 - New test passes
 - All existing tests pass
 
-### 3.4 — Implement CompositeController
+### 3.4 — Implement CompositeController (structural/modifier separation)
 
 **Depends on:** 3.3b (LoopController exists to compose with)
 **Files:** `SRC_SEQ/Sequence.java` (new inner class)
 **Do:**
 1. Add `static class CompositeController implements SequenceController`
-2. Field: `final SequenceController[] controllers`
-3. Each lifecycle method: indexed for-loop calling each controller in order
-4. Test: CompositeController(LoopController, TimeoutController) — loop 3 times with 5s timeout
+2. Fields: `final SequenceController primary` (structural — DefaultController or LoopController) + `final SequenceController[] modifiers` (behavioural — TimeoutController, etc.)
+3. `start()`: primary first, then modifiers (primary sets up step state, modifiers schedule timers on that state)
+4. `next()`: primary ONLY — modifiers must NOT advance steps (this prevents double-advance)
+5. `end()`: modifiers first (cleanup timers), then primary last (may pop stack or fire match)
+6. `restart()`: modifiers first (cancel timers), then primary (reset step state)
+7. Test: CompositeController(LoopController, TimeoutController) — loop 3 times with 5s timeout
 
 **Verify:**
 - Compiles
 - New test: `PhreakSequencerCompositeControllerTest.java` — loop+timeout combo
-- Code review: iteration uses `for (int i = 0; ...)`, not for-each or stream (Dim 6)
+- Code review: `next()` calls `primary.next()` ONLY, NO modifier loop (Dim 15 — execution path clarity)
+- Code review: `end()` runs modifiers BEFORE primary (Dim 13 — correctness)
+- Code review: modifier iteration uses `for (int i = 0; ...)`, not for-each or stream (Dim 6)
 - All existing tests pass
 
 ### 3.1a — Restore sub-sequence stack in SequencerMemory interface

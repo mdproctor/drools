@@ -739,7 +739,7 @@ AlphaAdapter.assertObject(handle, ctx, wm)
 | Allocs per signal (with counter) | 1 (Consumer lambda) | 0 | **Better** |
 | Virtual dispatches (no counter) | 3 | 3 | Same |
 | Virtual dispatches (with counter) | 4 + lambda dispatch | 4 | **Better** |
-| Gate status storage | SignalStatus[] (enum refs, 4+ bytes each) | boolean[] (1 byte each) | **Better** |
+| Gate status storage | SignalStatus[] (enum refs, 4+ bytes each) | `long matchedMask` (1 bit each, fits CPU register — Phase 2.3) | **Better** |
 | CircularArrayList modulo | `%` operator | `& mask` (power-of-2) | **Better** |
 | LogicGateOutputSignalProcessor | Unrolled switch 1-4 | Unrolled switch 1-4 | Same |
 | Beta constraint eval | N/A (alpha only) | Cached ContextEntry | N/A (new capability) |
@@ -869,19 +869,19 @@ Same for LogicGate, TerminatingSignalProcessor, ConditionalSignalCounter — mar
 
 ### 6.4 Struct-of-arrays for SequenceMemory register files
 
-**Current layout:** Separate arrays in SequenceMemory:
+**Post-Phase 2.3 layout:** After Phase 2.3 packs gate/counter matched state into bitmasks, SequenceMemory's register files are:
 ```java
-long[] gateMemory;        // gate bitmask state
-boolean[] gateMatched;    // gate matched flags
+long[] gateMemory;        // gate bitmask state — one long per gate
+long matchedMask;         // gate matched flags — one bit per gate (was boolean[])
 long[] counterMemories;   // counter values (when present)
-boolean[] counterMatched; // counter matched flags (when present)
+long counterMatchedMask;  // counter matched flags — one bit per counter (when present)
 ```
 
-**This is already optimal.** When evaluating gate N, we read `gateMemory[N]` and `gateMatched[N]`. These are in separate arrays, potentially in different cache lines. But the access pattern is: read one gate's memory, evaluate, possibly write matched flag, then move to output. We don't scan all gates — we evaluate one gate per signal. So the struct-of-arrays vs array-of-structs tradeoff doesn't apply here: we access one element from each array, not striding across many.
+The `matchedMask` and `counterMatchedMask` are single longs that fit in CPU registers. The only remaining array accesses are `gateMemory[gateIndex]` and `counterMemories[counterIndex]`. These are accessed one element at a time (one gate per signal, not striding), so the struct-of-arrays vs array-of-structs tradeoff doesn't apply.
 
-If we packed `{long gateMemory, boolean gateMatched}` into a struct, we'd read both from the same cache line — but Java doesn't have value types that inline into arrays (until Valhalla). A `GateState[]` would be an array of heap pointers — worse than two primitive arrays.
+If we packed `{long gateMemory, long matchedMask}` into a struct, we'd read both from the same cache line — but `matchedMask` is already a register-width value that the JIT keeps in a register. And Java doesn't have value types that inline into arrays (until Valhalla). A `GateState[]` would be an array of heap pointers — worse than primitive arrays + register longs.
 
-**Verdict:** Keep separate arrays. This is correct for Java's memory model.
+**Verdict:** Keep the current layout. `long[]` for per-gate state, `long` scalars for matched masks. This is optimal for Java's memory model.
 
 ### 6.5 Pre-compute signalBitMask to avoid shift on every signal
 
