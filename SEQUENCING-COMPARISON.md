@@ -678,3 +678,67 @@ These are cosmetic only — no structural changes exist solely to "look differen
 
 1. **LogicGateOutputSignalProcessor** — unrolled switch removed (theoretical, not exercised in practice)
 2. **DynamicFilter.test()** — creates `ContextEntry` via `betaConstraint.createContext()` on every call (new path only, not a regression of existing alpha path)
+
+---
+
+## 4. Traceability: Findings → Plan
+
+Every finding in this document maps to a plan phase. Orphaned items (no plan phase) indicate gaps.
+
+### 4.1 Capabilities Removed (Section 3.2) → Plan Phases
+
+| # | Capability | Plan Phase | Status |
+|---|-----------|------------|--------|
+| 1 | Sub-sequence composition | 3.1, 3.2 | Covered |
+| 2 | Loop/repeat | 3.3 | Covered |
+| 3 | Action steps | 3.6 | Covered |
+| 4 | Aggregator steps | 3.7 | Covered |
+| 5 | Composite controllers | 3.4 | Covered |
+| 6 | ConditionalSignalCounter | 2.1 | Covered |
+| 7 | NOR and NAND gates | 1.3 | Covered |
+| 8 | DelayFromActivatedTimer | 2.2 | Covered |
+| 9 | DelayFromMatchTimer | 2.2 | Covered |
+| 10 | onStart/onEnd callbacks | 3.5 | Covered |
+
+### 4.2 Genuine Improvements (Section 3.3) → Plan Action
+
+| # | Improvement | Action | Plan Phase |
+|---|-----------|--------|------------|
+| 1 | Epoch guard | KEEP (PR superior design) | — |
+| 2 | LogicCircuitStep re-entrancy guard | KEEP | — |
+| 3 | AlphaAdapter next-capture | KEEP | — |
+| 4 | PhreakSequenceNode lifecycle | KEEP | — |
+| 5 | Gates.or() fix | KEEP | — |
+| 6 | Gates.xor() fix | KEEP | — |
+| 7 | VetoSignalProcessor | KEEP | — |
+| 8 | Gate reversion | KEEP | — |
+| 9 | Beta constraint support | KEEP + fix (caches ContextEntry) | 1.2 |
+| 10 | DSL/model layer | KEEP + extend | 4.6 |
+| 11 | CircularArrayList bitmask | KEEP | — |
+| 12 | Sequence.clone() | KEEP | — |
+| 13 | Debug println removal | KEEP | — |
+| 14 | Stream → for-loop | KEEP | — |
+
+### 4.3 Superior Designs (Section 3.4) → Plan Action
+
+| # | Design | Action |
+|---|--------|--------|
+| 1 | SignalStatus → boolean[] | KEEP (plan extends to matchedMask in 2.3) |
+| 2 | Controller delegation | KEEP |
+| 3 | TimeoutController extends DefaultController | KEEP |
+| 4 | Epoch guard | KEEP |
+| 5 | Per-filter-slot data model | KEEP |
+| 6 | AlphaAdapter next-capture | KEEP |
+| 7 | PhreakSequenceNode lifecycle | KEEP |
+| 8 | Gate reversion | KEEP |
+| 9 | VetoSignalProcessor | KEEP |
+| 10 | CircularArrayList & mask | KEEP |
+| 11 | match() segment notification | KEEP |
+| 12 | LogicCircuitStep re-entrancy guard | KEEP |
+
+### 4.4 Performance Regressions (Section 3.6) → Plan Phases
+
+| # | Regression | Plan Phase | Status |
+|---|-----------|------------|--------|
+| 1 | Unrolled switch removed | 1.1 | Covered |
+| 2 | ContextEntry allocation | 1.2 | Covered |
