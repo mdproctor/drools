@@ -157,6 +157,8 @@ test(factHandle, memory, vr):
 
 **Performance gain:** Eliminates one object allocation per beta-constrained signal on the hot path. The `ContextEntry` is mutable evaluation state — it's designed to be reused.
 
+**Additional optimisation:** Cache the alpha/beta distinction as a `final boolean hasDeclarations` field on DynamicFilter, computed once in the constructor from `constraint.getRequiredDeclarations().length > 0`. The current code calls `constraint.getRequiredDeclarations().length` on every `assertObject()` — if `getRequiredDeclarations()` allocates a new array each time, this is an allocation per event. Even if it returns a cached array, it's an unnecessary method call + array length access on the hot path. The cached boolean eliminates both.
+
 ### 1.3 Restore NOR and NAND gates
 
 **File:** `drools-base/.../signalprocessors/Gates.java`
@@ -240,6 +242,8 @@ private boolean[] counterMatched;    // null when no counters — lazy
 **Performance vs original:** Better — same counter logic, zero per-event lambda allocation.
 **Performance vs PR (no counters):** Identical hot path when counters are not configured — the counter is simply not in the signal chain.
 
+**Counter reset on step deactivation:** When a step is deactivated (step transition or sequence restart), its counters must reset to zero. This matches the original's behaviour and ensures that counter state is per-step-activation, not cumulative across the sequence lifetime. For loops: each loop iteration starts with fresh counters. The reset happens in `SequenceMemory.resetLogicGateMemory(gateIndex)` — extend this to also reset `counterMemories[counterIndex]` and clear the counter's bit in `counterMatchedMask`.
+
 ### 2.2 Restore delay timer strategies
 
 **File:** `drools-base/.../signalprocessors/LogicGate.java`
@@ -309,6 +313,39 @@ static class LogicGateTimerAction implements ValueResolver.TimerAction {
 ```
 
 **Performance:** Same as PR's TimeoutTimer — no additional overhead. Timer action uses PR's monotonicity guard. No debug prints.
+
+### 2.3 Pack gate and counter matched state into bitmasks
+
+**File:** `drools-base/.../Sequence.java` — SequenceMemory inner class
+
+**What:** Replace `boolean[] gateMatched` with `long matchedMask`. Since gates are already bounded at 64 (the `allMatched` field uses `long`), gate matched state fits in a single long. Apply the same to counter matched state: `long counterMatchedMask`.
+
+**Current (PR):**
+```java
+private boolean[] gateMatched;     // 1 byte per gate, separate array object
+// isLogicGateMatched(i): return gateMatched[i];            — array bounds check + load
+// setLogicGateMatched(i, true): gateMatched[i] = true;     — array bounds check + store
+// reset: Arrays.fill(gateMatched, false);                  — loop over array
+```
+
+**Proposed:**
+```java
+private long matchedMask;           // 1 bit per gate, fits in a CPU register
+private long counterMatchedMask;    // 1 bit per counter (when counters present)
+// isLogicGateMatched(i): return (matchedMask & (1L << i)) != 0;    — AND + compare
+// setLogicGateMatched(i, true): matchedMask |= (1L << i);          — OR
+// setLogicGateMatched(i, false): matchedMask &= ~(1L << i);        — AND
+// reset: matchedMask = 0L;                                         — single store
+```
+
+**Why this is better:**
+- **Eliminates the `boolean[]` array entirely** — one fewer object reference in SequenceMemory, one fewer cache line to load
+- **Fits in a CPU register** — the JIT can keep `matchedMask` in a register across the entire gate evaluation, avoiding memory reads
+- **Reset is a single store** (`matchedMask = 0L`) vs `Arrays.fill(gateMatched, false)` which is a loop
+- **Naturally extends the bitmask philosophy** — `matchedMask` aligns with `gateMemory` (long[]) and `allMatched` (long). The `boolean[]` was the last non-bitmask state in the gate evaluation path
+- **Bounded at 64** — same as the existing `allMatched` bound. The bounds check in the LogicGate constructor (`if (totalInputs > Long.SIZE) throw`) already enforces this
+
+**Performance impact:** Eliminates an array allocation per SequenceMemory, an array access per gate evaluation, and enables register-based tracking. The bitmask operations (`|`, `&`, `~`) are single CPU instructions.
 
 ---
 
@@ -381,6 +418,8 @@ public class SequenceStep extends AbstractStep implements Step {
 ```
 
 **Performance vs original:** Better — no `addEmpty()` / `resetHeadByOffset()` overhead. Each sub-sequence has isolated data.
+
+**Reuse on re-activation:** For sub-sequences inside loops, `activate()` is called on every loop iteration. The `getOrCreateSequenceMemory()` method must check whether a SequenceMemory already exists for this sub-sequence (from a previous iteration) and reuse it via `clearData()` rather than creating a new CircularArrayList each time. This prevents N allocations in an N-iteration loop. The "create" path runs only on first activation; subsequent activations hit the "get" path and call `clearData()` on the existing memory.
 
 ### 3.3 Restore LoopController
 
@@ -612,6 +651,8 @@ private void populateSequences(Sequence sequence) {
 
 ### 4.6 DSL layer extensions for restored capabilities
 
+**Backward compatibility:** The PR's DSL API (`PatternDSL.sequence()`) is already in use. All restored capabilities (sub-sequences, loops, counters, actions) must be ADDITIONS to the DSL, not changes to existing method signatures. Existing `sequence(name, step1, step2)` calls must continue to compile and behave identically without modification. New methods: `sequence(...).loop(predicate)`, `sequence(...).within(duration)` (already exists), `step(pattern).count(atLeast(3))`, `action(consumer)`, `subsequence(...)`.
+
 **Files:** `drools-model/` and `drools-model-compiler/`
 
 Extend `PatternDSL` to support:
@@ -623,6 +664,16 @@ Extend `PatternDSL` to support:
 - `aggregator(subsequence, onEnd)` — aggregator step
 
 Extend `KiePackagesBuilder` to translate these model objects into runtime Sequence/Step/Controller instances.
+
+### 4.7 Move clearParentBit to SignalProcessor base class
+
+**File:** `drools-base/.../signalprocessors/SignalProcessor.java`, `LogicGateOutputSignalProcessor.java`, `LogicGate.java`
+
+**What:** The PR's `LogicGate.consume()` uses `instanceof LogicGateOutputSignalProcessor` to check whether the output supports `clearParentBit()`. This is type-unsafe dispatch that should be polymorphic.
+
+**Change:** Add `clearParentBit(SequenceMemory memory, ValueResolver vr)` as a default no-op method on `SignalProcessor`. Override in `LogicGateOutputSignalProcessor` with the actual implementation. Remove all `instanceof` checks in `LogicGate`.
+
+**Why:** Eliminates `instanceof` + cast on the reversion path. Cleaner dispatch — the same polymorphic mechanism used for `consume()` now handles `clearParentBit()`. The default no-op has zero cost (JIT profiles it as monomorphic at most call sites and eliminates the call entirely).
 
 ---
 
@@ -697,6 +748,20 @@ AlphaAdapter.assertObject(handle, ctx, wm)
 | `populateLogicGates()` | `Arrays.stream().forEach()` | for-loop | **Better** |
 
 **Net result: strictly better than the original on every measurable dimension.**
+
+### 5.5 Throughput and latency benchmarks
+
+**What:** Zero-allocation validation (5.1) proves the absence of allocation, but doesn't prove throughput. Add JMH microbenchmarks measuring:
+
+- **Signal throughput:** events/second through the full path (AlphaAdapter.assertObject → sequence completion). Measure on a 3-step AND sequence with 3 filters.
+- **Step transition latency:** nanoseconds per step advancement (deactivate old + activate new). Measure on a 5-step sequence.
+- **Sub-sequence overhead:** throughput delta with 1-level and 2-level sub-sequences vs flat sequence.
+- **Loop overhead:** throughput of a 100-iteration loop vs 100 sequential steps.
+- **Counter overhead:** throughput delta with ConditionalSignalCounter in the signal path vs without.
+
+**Baseline:** Measure on the PR codebase (before restoration) to establish the reference. Each phase must be ≥ baseline throughput. Regressions block the phase.
+
+**Method:** JMH `@Benchmark` methods in a dedicated `drools-benchmarks` module or as a test-scoped benchmark in `drools-test-coverage`.
 
 ---
 
@@ -1267,6 +1332,8 @@ The L1 instruction cache on modern x86 is 32-64KB. The JIT-compiled signal path 
 
 **Principle:** The common (alpha-only, no-counter, gate-not-yet-matched) path through the signal chain should compile to <500 bytes of machine code total. This fits comfortably in L1 I-cache. Cold paths (timers, beta, counters, reversion) can spill to L2 — they're infrequent.
 
+**Specific application — DynamicFilter.assertObject():** This method has two full iteration loops (alpha path and beta path) that share no code. Only one executes per filter. The cold one wastes I-cache space. Factor the beta path into a separate `private void assertObjectBeta(InternalFactHandle, int startEpoch, ValueResolver)` method. The JIT is less likely to inline the separate method into the alpha hot path, keeping the alpha path's compiled code smaller.
+
 ### 6.16 Branchless gate bit-set — eliminate branch on status check
 
 **Current pattern in LogicGate.consume():**
@@ -1499,6 +1566,31 @@ This makes misconfiguration diagnosable at build time, not at runtime as a silen
 Once a Sequence is built, its entire gate topology (gates, circuits, steps, controllers) should be immutable. No setter on any gate field. The `final` field requirement (Phase 6.11) already enforces this at the Java level. The builder pattern (Phases 7.1-7.3) makes this natural — you can't modify what you built, you can only build a new one.
 
 This is both a correctness guarantee (no accidental mutation during signal processing) and a JIT enabler (the JIT can treat the topology as constant).
+
+### 7.10 Topology validation at build time
+
+**Files:** Builders from Phases 7.1-7.3
+
+**What:** The builders (LogicGate, LogicCircuit, Sequence) must validate structural invariants at `build()` time:
+
+- **Cycle detection in gate graphs:** A gate whose output feeds (directly or transitively) back to its own input creates an infinite loop during signal processing. Walk the gate graph at build time and throw if a cycle is found.
+- **Sub-sequence recursion:** A Sequence S that contains a SequenceStep that pushes S creates infinite stack growth. Walk the sub-sequence tree and throw if a cycle is found.
+- **Unreachable steps:** A step that can never be activated because no gate in the previous step terminates to it. Walk the step array and warn (not throw — some steps may be activated programmatically).
+- **Filter index bounds:** `filterIndex >= totalFilters` on any gate's filterIndexes array. Throw at build time with a contextual message naming the gate and the out-of-bounds index.
+- **Gate input bounds:** `totalInputs > Long.SIZE` already checked by LogicGate constructor. Verify the builders also enforce this.
+
+**Performance impact:** Zero — validation runs once at construction time. No runtime cost.
+
+### 7.11 Thread-safety documentation
+
+**What:** The sequencing engine assumes single-threaded access per SequenceMemory instance. This is not documented and not enforced.
+
+**Add:**
+- `@NotThreadSafe` annotation (or Javadoc `NOT THREAD SAFE`) on `SequenceMemory`, `SequencerMemoryImpl`, `DynamicFilter`, and `SequenceNodeMemory`
+- Document in Sequence.java class-level Javadoc: "One SequenceMemory instance per left tuple. Concurrent access to the same SequenceMemory from multiple threads is not supported. For concurrent event processing, partition by left tuple — each partition gets its own SequenceMemory."
+- The epoch guard (`deliveryEpoch`) is a plain field — it would race under concurrent access. The bitmask fields (`activeAdapters`, `activeFilterMask`, `matchedMask`) have the same property. Document these as "thread-confined to the evaluating thread."
+
+**Performance impact:** Zero — documentation only.
 
 ---
 
