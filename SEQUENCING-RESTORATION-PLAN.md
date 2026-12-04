@@ -772,9 +772,9 @@ AlphaAdapter.assertObject(handle, ctx, wm)
 | Structure | Type | Cache-friendly? |
 |-----------|------|----------------|
 | Gate memory | `long[]` contiguous | Yes |
-| Gate matched flags | `boolean[]` contiguous | Yes |
+| Gate matched flags | `long matchedMask` (single register) | Yes — fits in CPU register |
 | Counter memory | `long[]` contiguous (or null) | Yes |
-| Counter matched flags | `boolean[]` contiguous (or null) | Yes |
+| Counter matched flags | `long counterMatchedMask` (single register, or 0L when no counters) | Yes — fits in CPU register |
 | Signal adapters | `SignalAdapter[]` contiguous refs | Yes (refs contiguous, objects may scatter) |
 | Job handles | `JobHandle[]` contiguous refs (lazy) | Yes |
 | CircularArrayList backing | `Object[]` with `& mask` | Yes |

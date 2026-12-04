@@ -642,6 +642,38 @@ All chunks in this phase can be done **IN PARALLEL** (no inter-dependencies).
 - All tests pass
 - Code review: no LinkedList import in SequenceNode (Dim 2)
 
+### 6.7 — Cache activeFilters reference in AlphaAdapter
+
+**Plan:** Phase 6.7 — Avoid activeFilters array re-read in SequenceNode.AlphaAdapter
+**Depends on:** 6.13a
+**Files:** `SRC_CORE/SequenceNode.java` (AlphaAdapter inner class)
+**Do:**
+1. In `AlphaAdapter.assertObject()`, cache the `activeFilters` reference (or `activeFilterMask` after 6.13a) in a local variable before the tuple iteration loop
+2. Use the local reference inside the loop instead of re-reading from the memory object per tuple
+
+**Verify:**
+- Compiles
+- All tests pass
+- Code review: the array/mask reference is read once into a local, not re-read per iteration (Dim 2)
+
+### 6.13b — Hash-indexed constraint pre-screening (Tier 2, optional)
+
+**Plan:** Phase 6.13 — Constraint evaluation: Tier 2 (hash-indexed pre-screening)
+**Depends on:** 6.13a
+**Files:** `SRC_CORE/SequenceNode.java` or new `ConstraintIndex.java`
+**Do:**
+1. Build static hash table at construction: `hash(fieldValue) → filterBitmask` for equality constraints
+2. In `assertObject()`: if index exists, hash-lookup → AND with activeFilterMask → evaluate only remaining candidates
+3. Index is null for adapters with ≤4 filters — zero overhead at small scale
+
+**Note:** This chunk is OPTIONAL — only implement when profiling shows ≥5 active filters per adapter as a bottleneck. The plan marks this as Tier 2. If skipped, document why.
+
+**Verify:**
+- Compiles
+- All tests pass (index is null for small test cases — no behavior change)
+- New test: adapter with 10+ filters, verify only matching filters are evaluated
+- Code review: hash table is built once at construction, never rebuilt (Dim 10)
+
 ### 6.15a — DynamicFilter beta path split
 
 **Plan:** Phase 6.15 — Instruction cache (specific application)
