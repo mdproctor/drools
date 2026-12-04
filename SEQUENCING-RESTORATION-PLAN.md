@@ -409,10 +409,7 @@ public static class LoopController implements SequenceController {
         if (predicate.test(memory)) {
             restart(memory, vr);
         } else {
-            // Pop and advance parent
-            SequencerMemory sm = memory.getSequencerMemory();
-            sm.popSequence();
-            sm.match(vr);  // or advance parent sequence
+            completeSequence(memory, vr);
         }
     }
     
@@ -422,40 +419,82 @@ public static class LoopController implements SequenceController {
         memory.clearData();
         start(memory, vr);
     }
+    
+    private void completeSequence(SequenceMemory memory, ValueResolver vr) {
+        SequencerMemory sm = memory.getSequencerMemory();
+        if (sm.getStackDepth() > 1) {
+            // Sub-sequence completing inside a parent:
+            // pop this sequence and advance the parent's step.
+            sm.popSequence();
+            SequenceMemory parentMemory = sm.getCurrentSequence();
+            parentMemory.getSequence().next(parentMemory, vr);
+        } else {
+            // Root sequence completing:
+            // fire rule match (creates child tuple + segment notification).
+            sm.match(vr);
+        }
+    }
 }
 ```
 
+**Why two completion paths:** `match()` creates a child tuple and notifies the Phreak segment — this fires rules. That is correct when a root-level sequence completes. But when a sub-sequence completes inside a parent, the parent should advance to its next step, not fire a rule. Calling `match()` from a sub-sequence would fire the rule prematurely. Calling `popSequence()` on a root sequence (stack depth 1) would underflow the stack. The `stackDepth > 1` check handles both cases correctly.
+
+**Note:** `DefaultController.end()` needs the same two-path logic. Extract `completeSequence()` as a static utility or place it on `Sequence` itself so both controllers can call it without duplication.
+
 **SequenceMemory additions:** Restore `int count` field with get/set. Register-style: single int, no object.
 
-**Performance:** The `Predicate<SequenceMemory>` is set once at construction. The `test()` call is one virtual dispatch per loop iteration (not per event). Acceptable.
+**Performance:** The `Predicate<SequenceMemory>` is set once at construction. The `test()` call is one virtual dispatch per loop iteration (not per event). The `stackDepth > 1` check is an int comparison — negligible. Acceptable.
 
 ### 3.4 Restore CompositeController
 
 **File:** `drools-base/.../Sequence.java`
 
-**What:** Compose multiple controllers (e.g., Loop + Timeout).
+**What:** Compose a structural controller with modifier controllers (e.g., Loop + Timeout).
 
 **Design:**
 ```java
 public static class CompositeController implements SequenceController {
-    private final SequenceController[] controllers;  // fixed array, no list
-    
+    private final SequenceController primary;        // structural — owns step advancement
+    private final SequenceController[] modifiers;    // behavioural — add timer/logging around advancement
+
     public void start(SequenceMemory m, ValueResolver vr) {
-        for (int i = 0; i < controllers.length; i++) controllers[i].start(m, vr);
+        primary.start(m, vr);                        // primary first: sets up step state
+        for (int i = 0; i < modifiers.length; i++) modifiers[i].start(m, vr);  // modifiers after: schedule timers on new state
     }
+
     public void next(SequenceMemory m, ValueResolver vr) {
-        for (int i = 0; i < controllers.length; i++) controllers[i].next(m, vr);
+        primary.next(m, vr);                         // ONLY the primary advances steps
+        // Modifiers do NOT participate in next() — they don't own step advancement
     }
+
     public void end(SequenceMemory m, ValueResolver vr) {
-        for (int i = 0; i < controllers.length; i++) controllers[i].end(m, vr);
+        for (int i = 0; i < modifiers.length; i++) modifiers[i].end(m, vr);  // modifiers first: cleanup timers
+        primary.end(m, vr);                          // primary last: may pop stack or fire match
     }
+
     public void restart(SequenceMemory m, ValueResolver vr) {
-        for (int i = 0; i < controllers.length; i++) controllers[i].restart(m, vr);
+        for (int i = 0; i < modifiers.length; i++) modifiers[i].restart(m, vr);  // modifiers first: cancel old timers
+        primary.restart(m, vr);                      // primary last: reset step state
     }
 }
 ```
 
-**Performance:** Array iteration with index (not for-each iterator). Controllers are typically 2-3 deep. No allocation.
+**Structural vs Modifier controllers:**
+
+Controllers fall into two categories with different lifecycle roles:
+
+| Role | Who | Owns `next()` | Owns `end()` | Examples |
+|------|-----|--------------|-------------|----------|
+| **Primary (structural)** | Exactly one per composite | YES — decides how steps advance | YES — decides loop/pop/match on completion | `DefaultController`, `LoopController` |
+| **Modifier (behavioural)** | Zero or more per composite | NO — does not touch step advancement | Cleanup only — cancels timers, clears state | `TimeoutController` |
+
+**Why `next()` is primary-only:** If both LoopController and TimeoutController implemented `next()`, both would try to advance the step — the step would advance twice or the second call would hit an invalid state. Step advancement is a single atomic operation owned by exactly one controller.
+
+**Why `end()` runs modifiers first:** When a sequence completes, modifiers must clean up (cancel timers, clear job handles) before the primary decides whether to loop, pop the sub-sequence stack, or fire a match. If the primary pops first and then a modifier tries to access the now-popped memory, it fails.
+
+**Why `start()`/`restart()` runs primary first:** The primary sets up step state (step index, gate activation). Modifiers then schedule timers based on that new state. If a modifier scheduled a timer before the primary activated the step, the timer would reference stale state.
+
+**Performance:** One direct call to primary (no array, no loop). Modifier array iteration with index (not for-each). Modifiers are typically 1 (TimeoutController). No allocation.
 
 ### 3.5 Restore onStart/onEnd callbacks on Sequence
 
@@ -781,30 +820,55 @@ If we packed `{long gateMemory, boolean gateMatched}` into a struct, we'd read b
 
 ### 6.5 Pre-compute signalBitMask to avoid shift on every signal
 
-**Current:** Every `consume()` computes `1L << (signalBitIndex - 1)` — a shift operation.
+**⚠ Signature change — this phase modifies the `SignalProcessor` abstract method and all implementations written in earlier phases. This is intentional: earlier phases establish functionality with the simpler `int signalBitIndex` parameter; this phase optimises the hot path by switching to a pre-computed `long signalBitMask`.**
 
-**Proposed:** Pre-compute the bitmask at construction time:
+**Current:** Every `consume()` computes `1L << (signalBitIndex - 1)` — a subtract + variable shift.
+
+**Proposed:** Pre-compute the bitmask at construction time in `SignalAdapter`:
 
 ```java
 public class SignalAdapter {
-    private final long signalBitMask;  // = 1L << (signalBitIndex - 1)
-    // Store both: bitIndex for identity, bitMask for the hot path
+    private final int signalBitIndex;    // kept for identity, diagnostics, and clearInputBit
+    private final long signalBitMask;    // = 1L << (signalBitIndex - 1), used on the hot path
 }
 ```
 
-Then in LogicGate.consume():
+Then change the `SignalProcessor` abstract method signature:
+
+```java
+// Before (Phases 1-3 use this):
+public abstract void consume(int signalBitIndex, SequenceMemory memory, ValueResolver vr);
+
+// After (this phase changes it to):
+public abstract void consume(long signalBitMask, SequenceMemory memory, ValueResolver vr);
+```
+
+In `SignalAdapter.receive()`, pass the pre-computed mask:
+```java
+output.consume(signalBitMask, memory, vr);  // was: output.consume(signalBitIndex, memory, vr)
+```
+
+In `LogicGate.consume()`:
 ```java
 // Before: long currentMatched = gateMemory[gateIndex] | (1L << (signalBitIndex - 1));
 // After:  long currentMatched = gateMemory[gateIndex] | signalBitMask;
 ```
 
-**Impact:** Eliminates one subtract + variable shift per signal. The variable shift (`<<` with a non-constant operand) is 1-3 cycles on x86 (uses the barrel shifter). The OR with a pre-computed constant is free — it merges with the load. This is micro-optimisation, but it's on the hottest path in the system and costs nothing in memory (we already have the int, adding a long is 8 bytes per adapter).
+**Affected classes (all must be updated when this phase is applied):**
 
-This requires passing the mask (or the adapter) to `LogicGate.consume()` instead of just the bitIndex. Options:
-- Change `consume(int signalBitIndex, SequenceMemory, ValueResolver)` to `consume(long signalBitMask, SequenceMemory, ValueResolver)` — same parameter count, but now the caller passes the pre-computed mask.
-- Or: add an overload that takes the mask alongside the index (index still needed for identity/tracking purposes).
+| Class | Change |
+|-------|--------|
+| `SignalProcessor` (base) | Abstract method signature: `int` → `long` |
+| `LogicGate` | `consume()`: use mask directly instead of computing shift |
+| `ConditionalSignalCounter` | `consume()`: parameter type change, pass mask to downstream `output.consume()` |
+| `LogicGateOutputSignalProcessor` | `consume()`: parameter type change in unrolled switch — each `gate.consume(indexN, ...)` becomes `gate.consume(maskN, ...)` where `maskN` is pre-computed from `SignalIndex` |
+| `TerminatingSignalProcessor` | `consume()`: parameter type change (parameter unused — just signature alignment) |
+| `VetoSignalProcessor` | `consume()`: parameter type change (parameter unused — just signature alignment) |
+| `LogicGateOutputSignalProcessor` fields | `index1`-`index4` change from `int` to `long` (pre-computed masks), or store `SignalIndex` and extract mask |
 
-Recommended: **replace** the int parameter with the long mask. The bit index can be recovered via `Long.numberOfTrailingZeros(mask) + 1` if ever needed (rare — only for diagnostics). The hot path only needs the mask.
+**Note on `clearInputBit()`:** The `clearInputBit()` method and `clearParentBit()` on `LogicGateOutputSignalProcessor` still need the bit INDEX (not mask) to clear a specific bit via `~(1L << (bitIndex - 1))`. Keep the `int signalBitIndex` on `SignalAdapter` and in `SignalIndex` for these paths. The mask is for the forward (set-bit) hot path only.
+
+**Impact:** Eliminates one subtract + variable shift per signal. The variable shift (`<<` with a non-constant operand) is 1-3 cycles on x86 (uses the barrel shifter). The OR with a pre-computed constant is free — it merges with the load. This is micro-optimisation, but it's on the hottest path in the system and costs nothing in memory (the `long signalBitMask` adds 8 bytes per adapter alongside the existing `int signalBitIndex`).
 
 ### 6.6 Eliminate per-signal SequenceMemory.getLogicGateMemory() calls
 
