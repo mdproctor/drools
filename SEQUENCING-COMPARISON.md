@@ -13,7 +13,7 @@ There are two documents. Read them in this order:
 1. **This document (`SEQUENCING-COMPARISON.md`)** — Read FIRST, in full. It tells you what you got right, what you got wrong, and what was removed. You MUST understand this before writing any code. Pay special attention to:
    - **Section 3.4 ("Toni's Superior Designs")** — 12 designs in your PR that are better than the original. DO NOT regress these. Each entry explains in detail why reverting would be a mistake.
    - **Section 3.2 ("Capabilities Removed")** — 10 capabilities from the original that your PR removed. ALL of them must be restored.
-   - **Section 3.5 ("Performance Regressions")** — 2 performance regressions to fix.
+   - **Section 3.6 ("Performance Regressions")** — 2 performance regressions to fix.
    - **"Hard Rules" below** — Non-negotiable constraints on all code changes.
 
 2. **`SEQUENCING-RESTORATION-PLAN.md`** — Read SECOND. It contains:
@@ -40,13 +40,13 @@ There are two documents. Read them in this order:
 
 3. **DO NOT add comments that explain what the code does.** Well-named identifiers already do that. Only add a comment when the WHY is non-obvious — a hidden constraint, a subtle invariant, a workaround for a specific bug. Multi-line Javadoc blocks, `<h3>` sections, and `<pre>` diagrams are noise in this codebase.
 
-4. **DO NOT rename things without a semantic reason.** `INSTANCE` → `MATCH`, `propagate` → `consume` — if the rename doesn't reflect a change in what the method does, don't do it. Renames create diff noise that obscures real changes.
+4. **DO NOT rename things without a semantic reason.** `INSTANCE` → `MATCH`, `propagate` → `consume` — if the rename doesn't reflect a change in what the method does, don't do it. Renames create diff noise that obscures real changes. This applies to future changes. Reversals explicitly recommended in the restoration plan (e.g., Section 7.5) are intentional design decisions, not gratuitous renames.
 
 5. **DO NOT add method indirection.** If a method's only job is to call another method with the same parameters, it should not exist. Every method on the signal path costs inlining budget (HotSpot limit: 9 levels).
 
 6. **DO NOT use `Stream`, `forEach`, `Collectors`, or any `java.util.stream` API anywhere in the signal processing code.** Stream infrastructure allocates objects (Spliterator, pipeline stages) and defeats JIT inlining. Use indexed `for` loops.
 
-7. **DO NOT use `Consumer<T>`, `Function<T,R>`, `Supplier<T>`, or `Predicate<T>` where a direct method call works.** These are boxing wrappers. Use primitive-specialised variants (`LongPredicate`, custom `LongBiPredicate`) or direct calls. The original's `ConditionalSignalCounter` had a `Consumer<SignalStatus>` lambda allocation per signal — that was a bug in the original, not a pattern to follow.
+7. **DO NOT use `Consumer<T>`, `Function<T,R>`, `Supplier<T>`, or `Predicate<T>` on the signal dispatch path.** These are boxing wrappers that allocate on every invocation. Use primitive-specialised variants (`LongPredicate`, custom `LongBiPredicate`) or direct calls. The original's `ConditionalSignalCounter` had a `Consumer<SignalStatus>` lambda allocation per signal — that was a bug in the original, not a pattern to follow. Exception: `Consumer<SequenceMemory>` for lifecycle callbacks (onStart/onEnd, ActionStep) is acceptable because these fire once per sequence activation or step transition, not per event.
 
 8. **Section 3.4 lists 12 designs from this PR that are demonstrably better than the original. DO NOT regress any of them.** Each entry explains why the design is superior and why reverting would be a mistake. Read the full analysis before modifying any of the listed components.
 
@@ -347,6 +347,8 @@ Original had `next()` inline in `Sequence.next()`. PR delegates to `controller.n
 14. Stream → for-loop in populateLogicGates()
 
 ### 3.4 Toni's Superior Designs — Keep These
+
+This section expands on selected items from Section 3.3 that represent architectural design decisions. Items in 3.3 not covered here (bug fixes, debug removal) are still genuine improvements but don't require the same depth of analysis to protect.
 
 These are design decisions in the PR that are demonstrably better than the original. They should be preserved as the foundation for the merged codebase, not rolled back. Each entry explains the original's approach, why the PR's approach is better, and why reverting would be a mistake.
 
@@ -672,7 +674,7 @@ for (LogicGate gate : circuit.getGates()) {
 
 These are cosmetic only — no structural changes exist solely to "look different."
 
-### 3.5 Performance Regressions
+### 3.6 Performance Regressions
 
 1. **LogicGateOutputSignalProcessor** — unrolled switch removed (theoretical, not exercised in practice)
 2. **DynamicFilter.test()** — creates `ContextEntry` via `betaConstraint.createContext()` on every call (new path only, not a regression of existing alpha path)

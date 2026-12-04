@@ -58,6 +58,27 @@ Every change — in this plan and in future work on the sequencing engine — is
 
 ---
 
+## Terminology
+
+These terms have specific meanings in the sequencing engine. Use them consistently:
+
+| Term | Meaning |
+|------|---------|
+| **filter** | `DynamicFilter` — the container that holds a constraint and routes matching events to signal adapters |
+| **constraint** | `AlphaNodeFieldConstraint` or `BetaConstraint` — the evaluation logic that tests whether an event matches a filter |
+| **predicate** (gate) | `LongBiPredicate` — the boolean function on a `LogicGate` that determines if the gate's bitmask satisfies its condition (e.g., `Gates::and`, `Gates::or`) |
+| **predicate** (loop) | `Predicate<SequenceMemory>` — the condition that determines whether a `LoopController` should repeat |
+| **adapter** | `SignalAdapter` — routes a matched event from a `DynamicFilter` to a `LogicGate` at a specific bit index |
+| **processor** | `SignalProcessor` — abstract base for anything that consumes a signal: `LogicGate`, `ConditionalSignalCounter`, `TerminatingSignalProcessor`, `VetoSignalProcessor`, `LogicGateOutputSignalProcessor` |
+| **gate** | `LogicGate` — evaluates a bitmask of received signals against a predicate to determine if a step condition is met |
+| **circuit** | `LogicCircuit` — a group of `LogicGate`s that form one step's signal processing |
+| **step** | One stage in a `Sequence` — has a circuit (or sub-sequence, or action) |
+| **sequence** | `Sequence` — an ordered array of steps with a controller managing transitions |
+| **controller** | `SequenceController` — owns the lifecycle (start/next/end/restart) of a sequence |
+| **register** | A slot in a primitive array (`long[]`, `boolean[]`) used to store per-gate or per-counter state — named by analogy with CPU registers |
+
+---
+
 ## Performance Principles
 
 Every change in this plan is evaluated against these non-negotiable constraints:
@@ -1161,7 +1182,7 @@ The `data.put()` is the only reference write on the hot path. The `CircularArray
 
 This catches any accidental allocation introduced by future changes.
 
-### 6.14 Instruction cache — keep hot methods small, factor cold paths
+### 6.15 Instruction cache — keep hot methods small, factor cold paths
 
 The L1 instruction cache on modern x86 is 32-64KB. The JIT-compiled signal path methods need to fit in I-cache for the CPU to avoid I-cache misses (which stall the pipeline ~10 cycles each).
 
@@ -1182,7 +1203,7 @@ The L1 instruction cache on modern x86 is 32-64KB. The JIT-compiled signal path 
 
 **Principle:** The common (alpha-only, no-counter, gate-not-yet-matched) path through the signal chain should compile to <500 bytes of machine code total. This fits comfortably in L1 I-cache. Cold paths (timers, beta, counters, reversion) can spill to L2 — they're infrequent.
 
-### 6.15 Branchless gate bit-set — eliminate branch on status check
+### 6.16 Branchless gate bit-set — eliminate branch on status check
 
 **Current pattern in LogicGate.consume():**
 ```java
@@ -1198,7 +1219,7 @@ Actually, the branch here is already well-predicted (almost always not-taken) an
 
 **Where branchless DOES help:** The `active &= active - 1` pattern in Phase 6.1's bitmask adapter iteration is inherently branchless for clearing bits. The `Long.numberOfTrailingZeros()` intrinsic is a single instruction. This is already the optimal pattern.
 
-### 6.16 Object identity for singleton dispatch — avoid vtable
+### 6.17 Object identity for singleton dispatch — avoid vtable
 
 Singleton processors (`TerminatingSignalProcessor.MATCH`, `VetoSignalProcessor.INSTANCE`) are identity-comparable. When we know the output is a singleton, we can use `==` comparison instead of virtual dispatch:
 
@@ -1212,7 +1233,7 @@ Actually, this is already the case — singletons are reached via `output.consum
 
 **Where this DOES help: LogicGateOutputSignalProcessor dispatch.** If we restore the unrolled switch (Phase 1.1), the extracted `gate1`/`gate2` etc. fields are `final` → the JIT can devirtualise the `gate1.consume()` call per-field. This is better than an array where the type profile is shared across all elements.
 
-### 6.17 False sharing prevention (future-proofing)
+### 6.18 False sharing prevention (future-proofing)
 
 If the sequencing engine ever processes events from multiple threads (each thread handling a different left tuple / SequenceMemory), two SequenceMemory instances whose `gateMemory` arrays are adjacent in memory could false-share on the same cache line (64 bytes).
 
@@ -1220,7 +1241,7 @@ If the sequencing engine ever processes events from multiple threads (each threa
 
 **Future-proofing:** If multi-threaded event processing is added, consider `@Contended` annotation (JDK internal) on SequenceMemory or manual padding. For now: document the assumption that SequenceMemory is single-threaded per instance.
 
-### 6.18 Cloning efficiency — flat arrays enable fast clone
+### 6.19 Cloning efficiency — flat arrays enable fast clone
 
 The PR added `Sequence.clone()` (original returned null). With the flat-array register model, cloning a Sequence is efficient:
 
@@ -1435,7 +1456,7 @@ Phase 1: Foundational Performance
 Phase 6a: JIT + Layout (independent of capability restoration)
   6.1  Bitmask adapter dispatch — SignalAdapter linked list → bitmask
   6.13 Bitmask filter dispatch — DynamicFilter linked list → bitmask (Tier 1)
-  6.13 Hash-indexed constraint pre-screening (Tier 2, for large filter counts)
+  6.13 Hash-indexed constraint pre-screening (Tier 2, large filter counts)
   6.2  Hot-field ordering on LogicGate
   6.3  final fields on SignalAdapter, DynamicFilter
   6.5  Pre-computed signalBitMask
@@ -1465,9 +1486,9 @@ Phase 4: Architectural Alignment
 Phase 6b: Advanced Performance (depends on restored features)
   6.10 Inlining depth audit (with CompositeController)
   6.9  Monomorphic call site documentation
-  6.14 I-cache — factor cold paths
-  6.13 GC zero-allocation validation test
-  6.17 False sharing documentation
+  6.15 I-cache — factor cold paths
+  6.14 GC zero-allocation validation test
+  6.18 False sharing documentation
        ↓
 Phase 7: API + UX (can overlap with Phase 6b)
   7.1 LogicGate builder
@@ -1485,7 +1506,7 @@ Phase 5: Final Performance Validation
   5.2 Virtual dispatch count verification
   5.3 Memory layout verification
   5.4 Original-vs-restored performance comparison
-  + Zero-allocation test (6.13)
+  + Zero-allocation test (6.14)
   + I-cache size estimation
   + Inlining depth verification
        ↓
@@ -1508,7 +1529,7 @@ For each restored capability:
 3. **Sub-sequence interaction test** — does it work inside a sub-sequence?
 4. **Performance assertion** — no unexpected allocations in the signal path
 
-Restore original test classes:
+Restore original test classes (test files are in `drools-test-coverage/test-compiler-integration/src/test/java/org/drools/mvel/integrationtests/phreak/sequencing/`):
 - `PhreakSequencerCounterTest` → updated for redesigned counter
 - `PhreakSequencerSequenceLoopTest` → LoopController
 - `PhreakSequencerSubsequenceTest` → SequenceStep
